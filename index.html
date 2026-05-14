@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galería Interactiva</title>
+
+  <!-- ─── FUENTES ─────────────────────────────────────────────────────────── -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- ─── GSAP CDN ─────────────────────────────────────────────────────────── -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════════
+       VARIABLES Y RESET
+    ═══════════════════════════════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      /* Paleta */
+      --bg-deep:      #080b14;
+      --bg-mid:       #0d1220;
+      --accent-1:     #c8a96e;        /* dorado cálido */
+      --accent-2:     #6e9dc8;        /* azul glacial  */
+      --glass-bg:     rgba(255,255,255,0.04);
+      --glass-border: rgba(255,255,255,0.10);
+      --glass-hover:  rgba(255,255,255,0.08);
+      --text-primary: #f0ece4;
+      --text-muted:   rgba(240,236,228,0.45);
+      --shadow-card:  0 8px 32px rgba(0,0,0,0.55);
+      --radius-card:  20px;
+      --transition:   0.35s cubic-bezier(0.4,0,0.2,1);
+
+      /* Tipografía */
+      --font-display: 'Playfair Display', Georgia, serif;
+      --font-ui:      'Outfit', system-ui, sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font-ui);
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+
+      /* Fondo: gradiente radial + grain sutil */
+      background-image:
+        radial-gradient(ellipse 80% 60% at 20% 10%, rgba(110,157,200,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 90%, rgba(200,169,110,0.10) 0%, transparent 55%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       HEADER
+    ═══════════════════════════════════════════════════════════════════════ */
+    .gallery-header {
+      text-align: center;
+      padding: 4rem 1.5rem 3rem;
+    }
+
+    .gallery-header__eyebrow {
+      font-family: var(--font-ui);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: var(--accent-1);
+      margin-bottom: 1rem;
+    }
+
+    .gallery-header__title {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      font-weight: 700;
+      line-height: 1.1;
+      background: linear-gradient(135deg, var(--text-primary) 40%, var(--accent-1) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 1rem;
+    }
+
+    .gallery-header__sub {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-weight: 300;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       GRID
+    ═══════════════════════════════════════════════════════════════════════ */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1.5rem;
+      padding: 0 clamp(1rem, 4vw, 4rem) 5rem;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       TARJETA FLIP — CONTENEDOR (perspectiva 3D)
+    ═══════════════════════════════════════════════════════════════════════ */
+    .card-wrapper {
+      perspective: 1200px;
+      height: 380px;
+      cursor: pointer;
+      /* La opacidad inicial es 0; GSAP la anima al cargar */
+      opacity: 0;
+    }
+
+    /* Elemento que rota 180° */
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.75s cubic-bezier(0.55, 0.055, 0.675, 0.19);
+      border-radius: var(--radius-card);
+    }
+
+    /* Estado "abierta": girada 180° */
+    .card-wrapper.is-open .card-inner {
+      transform: rotateY(180deg);
+      transition-timing-function: cubic-bezier(0.215, 0.610, 0.355, 1);
+    }
+
+    /* Cara genérica compartida */
+    .card-face {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-card);
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+    }
+
+    /* ─── CARA FRONTAL ──────────────────────────────────────────────────── */
+    .card-front {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255,255,255,0.07);
+      transition:
+        background var(--transition),
+        border-color var(--transition),
+        box-shadow var(--transition);
+    }
+
+    .card-front__number {
+      font-family: var(--font-display);
+      font-size: clamp(4rem, 8vw, 5.5rem);
+      font-weight: 700;
+      line-height: 1;
+      color: var(--text-primary);
+      /* Subrayado decorativo con gradiente */
+      position: relative;
+    }
+
+    .card-front__number::after {
+      content: '';
+      display: block;
+      height: 2px;
+      width: 40%;
+      margin: 0.5rem auto 0;
+      background: linear-gradient(90deg, transparent, var(--accent-1), transparent);
+      border-radius: 2px;
+    }
+
+    .card-front__label {
+      font-size: 0.65rem;
+      font-weight: 500;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    /* Icono "click" animado */
+    .card-front__hint {
+      margin-top: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity var(--transition), transform var(--transition);
+    }
+
+    .card-front__hint svg {
+      width: 14px;
+      height: 14px;
+      stroke: var(--accent-2);
+    }
+
+    .card-wrapper:not(.is-open):hover .card-front__hint {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ─── CARA TRASERA ──────────────────────────────────────────────────── */
+    .card-back {
+      transform: rotateY(180deg);
+      display: flex;
+      flex-direction: column;
+      background: #0d1220;
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-card);
+    }
+
+    /* Imagen: 65% del alto */
+    .card-back__image-wrap {
+      flex: 0 0 65%;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-back__img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      /* Imagen de placeholder mientras se configuran las rutas reales */
+      background: linear-gradient(135deg, #1a2035 0%, #0d1828 100%);
+    }
+
+    /* Degradado sobre la imagen para transición suave al player */
+    .card-back__image-wrap::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(0,0,0,0) 50%, rgba(13,18,32,0.8) 100%);
+      pointer-events: none;
+    }
+
+    /* Número flotante sobre la imagen */
+    .card-back__badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-family: var(--font-display);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--accent-1);
+      z-index: 2;
+    }
+
+    /* Botón cerrar */
+    .card-back__close {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+      transition: color var(--transition), border-color var(--transition);
+    }
+
+    .card-back__close:hover {
+      color: var(--text-primary);
+      border-color: rgba(255,255,255,0.3);
+    }
+
+    /* ─── REPRODUCTOR DE AUDIO PERSONALIZADO ────────────────────────────── */
+    .audio-player {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.6rem;
+      padding: 0.85rem 1.1rem 1rem;
+      background: var(--bg-mid);
+    }
+
+    /* Nombre de la pista */
+    .audio-player__title {
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Fila principal: play + tiempo */
+    .audio-player__controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    /* Botón Play / Pause */
+    .btn-play {
+      flex-shrink: 0;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1.5px solid var(--glass-border);
+      background: rgba(255,255,255,0.05);
+      color: var(--text-primary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background var(--transition), border-color var(--transition), transform 0.15s;
+    }
+
+    .btn-play:hover  { background: rgba(200,169,110,0.15); border-color: var(--accent-1); }
+    .btn-play:active { transform: scale(0.92); }
+
+    .btn-play svg { width: 16px; height: 16px; fill: currentColor; }
+    .btn-play .icon-pause { display: none; }
+
+    .audio-player.is-playing .btn-play .icon-play  { display: none; }
+    .audio-player.is-playing .btn-play .icon-pause { display: block; }
+
+    /* Tiempo actual / duración */
+    .audio-player__time {
+      font-size: 0.68rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      white-space: nowrap;
+      min-width: 80px;
+      text-align: right;
+    }
+
+    /* Barra de progreso interna (controles) — eliminada; se usa la de fondo */
+
+    /* ─── SCRUBBER DE FONDO — barra sutil en el borde inferior de la tarjeta ─ */
+    .card-scrubber {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: rgba(255,255,255,0.07);
+      cursor: pointer;
+      z-index: 10;
+      /* Crece suavemente al hover */
+      transition: height 0.25s cubic-bezier(0.4,0,0.2,1),
+                  background 0.25s;
+    }
+
+    .card-back:hover .card-scrubber,
+    .card-scrubber:hover {
+      height: 8px;
+      background: rgba(255,255,255,0.10);
+    }
+
+    .card-scrubber__fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-2), var(--accent-1));
+      border-radius: 0 2px 2px 0;
+      pointer-events: none;
+      transition: width 0.1s linear;
+    }
+
+    /* Thumb visible solo al hover de la barra */
+    .card-scrubber__thumb {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-1);
+      box-shadow: 0 0 0 3px rgba(200,169,110,0.25);
+      pointer-events: none;
+      transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1);
+    }
+
+    .card-scrubber:hover .card-scrubber__thumb {
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    /* ─── ELEMENTO AUDIO NATIVO (oculto) ───────────────────────────────── */
+    audio { display: none; }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       HOVER GSAP: la clase .is-hovered la gestiona JS (no CSS puro)
+       porque GSAP controla la flotación con tweens
+    ═══════════════════════════════════════════════════════════════════════ */
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       RESPONSIVE
+    ═══════════════════════════════════════════════════════════════════════ */
+    @media (max-width: 600px) {
+      .gallery-grid { gap: 1rem; padding: 0 1rem 4rem; }
+      .card-wrapper  { height: 340px; }
+      .card-back__image-wrap { flex: 0 0 60%; }
+    }
+
+    @media (min-width: 1200px) {
+      .gallery-grid { grid-template-columns: repeat(5, 1fr); }
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       FOOTER
+    ═══════════════════════════════════════════════════════════════════════ */
+    .gallery-footer {
+      text-align: center;
+      padding-bottom: 3rem;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      letter-spacing: 0.15em;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ─── HEADER ────────────────────────────────────────────────────────── -->
+  <header class="gallery-header">
+    <p class="gallery-header__eyebrow">Interactive Collection</p>
+    <h1 class="gallery-header__title">Experience Gallery</h1>
+    <p class="gallery-header__sub">Select a card to reveal its content</p>
+  </header>
+
+  <!-- ─── GRID (dynamically populated via JS) ───────────────────────────── -->
+  <main class="gallery-grid" id="gallery-grid" role="list">
+    <!-- Cards are generated dynamically -->
+  </main>
+
+  <!-- ─── FOOTER ─────────────────────────────────────────────────────────── -->
+  <footer class="gallery-footer">
+    <p>© 2025 · Interactive Gallery</p>
+  </footer>
+
+
+  <script>
+  /* =========================================================================
+     ╔══════════════════════════════════════════════════════════════════╗
+     ║  CONFIGURACIÓN DE ASSETS — EDITA AQUÍ LAS RUTAS DE TUS ARCHIVOS ║
+     ╚══════════════════════════════════════════════════════════════════╝
+
+     imgSrc  → ruta relativa o URL de la imagen (JPG, PNG, WebP…)
+     audioSrc → ruta relativa o URL del audio (MP3, OGG, WAV…)
+     label   → texto de la pista que aparece en el player
+
+     EJEMPLO RUTAS LOCALES:
+       imgSrc:   './assets/img/foto1.jpg'
+       audioSrc: './assets/audio/pista1.mp3'
+
+     EJEMPLO RUTAS ABSOLUTAS:
+       imgSrc:   'https://mi-cdn.com/imagenes/foto1.jpg'
+       audioSrc: 'https://mi-cdn.com/audios/pista1.mp3'
+  ========================================================================= */
+  const GALLERY_DATA = [
+    { id: 1,  imgSrc: './assets/img/img1.jpeg',   audioSrc: './assets/audio/audio1.mp3',  label: 'Pista 01' },
+    { id: 2,  imgSrc: './assets/img/img2.jpeg',   audioSrc: './assets/audio/audio2.mp3',  label: 'Pista 02' },
+    { id: 3,  imgSrc: './assets/img/img3.jpeg',   audioSrc: './assets/audio/audio3.mp3',  label: 'Pista 03' },
+    { id: 4,  imgSrc: './assets/img/img4.jpeg',   audioSrc: './assets/audio/audio4.mp3',  label: 'Pista 04' },
+    { id: 5,  imgSrc: './assets/img/img5.jpeg',   audioSrc: './assets/audio/audio5.mp3',  label: 'Pista 05' },
+    { id: 6,  imgSrc: './assets/img/img6.jpeg',   audioSrc: './assets/audio/audio6.mp3',  label: 'Pista 06' },
+    { id: 7,  imgSrc: './assets/img/img7.jpeg',   audioSrc: './assets/audio/audio7.mp3',  label: 'Pista 07' },
+    { id: 8,  imgSrc: './assets/img/img8.jpeg',   audioSrc: './assets/audio/audio8.mp3',  label: 'Pista 08' },
+    { id: 9,  imgSrc: './assets/img/img9.jpeg',   audioSrc: './assets/audio/audio9.mp3',  label: 'Pista 09' },
+    { id: 10, imgSrc: './assets/img/img10.jpeg',  audioSrc: './assets/audio/audio10.mp3', label: 'Pista 10' },
+  ];
+
+  /* =========================================================================
+     GENERACIÓN DINÁMICA DEL DOM
+  ========================================================================= */
+
+  /**
+   * Crea el HTML de una tarjeta a partir de un objeto de datos.
+   * @param {Object} item - Elemento del array GALLERY_DATA
+   * @returns {HTMLElement} - El wrapper completo de la tarjeta
+   */
+  function createCard(item) {
+    /* ── Wrapper ────────────────────────────────────────────── */
+    const wrapper = document.createElement('div');
+    wrapper.className = 'card-wrapper';
+    wrapper.setAttribute('role', 'listitem');
+    wrapper.setAttribute('aria-label', `Card ${item.id}`);
+    wrapper.dataset.id = item.id;
+
+    /* ── Inner (el que rota) ─────────────────────────────────── */
+    const inner = document.createElement('div');
+    inner.className = 'card-inner';
+
+    /* ── CARA FRONTAL ───────────────────────────────────────── */
+    const front = document.createElement('div');
+    front.className = 'card-face card-front';
+    front.innerHTML = `
+      <span class="card-front__number">${String(item.id).padStart(2, '0')}</span>
+      <span class="card-front__label">Discover</span>
+      <div class="card-front__hint" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h14M12 5l7 7-7 7"/>
+        </svg>
+        Click to open
+      </div>
+    `;
+
+    /* ── CARA TRASERA ───────────────────────────────────────── */
+    const back = document.createElement('div');
+    back.className = 'card-face card-back';
+
+    /* Imagen */
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'card-back__image-wrap';
+
+    const badge = document.createElement('span');
+    badge.className = 'card-back__badge';
+    badge.textContent = String(item.id).padStart(2, '0');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'card-back__close';
+    closeBtn.setAttribute('aria-label', 'Close card');
+    closeBtn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="1" y1="1" x2="11" y2="11"/><line x1="11" y1="1" x2="1" y2="11"/>
+      </svg>`;
+
+    const img = document.createElement('img');
+    img.className = 'card-back__img';
+    img.src = item.imgSrc;
+    img.alt = `Image ${item.id}`;
+    img.loading = 'lazy';
+
+    imgWrap.append(badge, closeBtn, img);
+
+    /* Elemento audio nativo (oculto — se controla con JS) */
+    const audioEl = document.createElement('audio');
+    audioEl.src = item.audioSrc;
+    audioEl.preload = 'none';
+
+    /* Player personalizado */
+    const player = document.createElement('div');
+    player.className = 'audio-player';
+    player.innerHTML = `
+      <p class="audio-player__title">${item.label}</p>
+      <div class="audio-player__controls">
+        <button class="btn-play" aria-label="Play / Pause">
+          <!-- Play icon -->
+          <svg class="icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <!-- Pause icon -->
+          <svg class="icon-pause" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <span class="audio-player__time">0:00 / 0:00</span>
+      </div>
+    `;
+
+    /* Bottom scrubber — pinned to the card's lower edge */
+    const scrubber = document.createElement('div');
+    scrubber.className = 'card-scrubber';
+    scrubber.setAttribute('role', 'slider');
+    scrubber.setAttribute('aria-label', 'Audio seek');
+    scrubber.setAttribute('aria-valuemin', '0');
+    scrubber.setAttribute('aria-valuemax', '100');
+    scrubber.setAttribute('aria-valuenow', '0');
+    scrubber.innerHTML = `
+      <div class="card-scrubber__fill"></div>
+      <div class="card-scrubber__thumb"></div>
+    `;
+
+    back.append(imgWrap, audioEl, player, scrubber);
+
+    /* ── Ensamblar ──────────────────────────────────────────── */
+    inner.append(front, back);
+    wrapper.appendChild(inner);
+
+    return wrapper;
+  }
+
+  /* ── Insertar todas las tarjetas en el DOM ────────────────────────────── */
+  const grid = document.getElementById('gallery-grid');
+  const cardWrappers = [];   // referencia para GSAP stagger
+
+  GALLERY_DATA.forEach(item => {
+    const card = createCard(item);
+    grid.appendChild(card);
+    cardWrappers.push(card);
+  });
+
+  /* =========================================================================
+     GSAP ANIMACIONES
+  ========================================================================= */
+
+  /* ── 1. ENTRADA EN CASCADA ───────────────────────────────────────────── */
+  gsap.fromTo(
+    cardWrappers,
+    { opacity: 0, y: 60, scale: 0.93 },
+    {
+      opacity: 1,
+      y:       0,
+      scale:   1,
+      duration: 0.7,
+      ease:    'power3.out',
+      stagger: {
+        amount: 0.9,        // duración total del stagger
+        from: 'start',
+      },
+      clearProps: 'scale',  // evitar interferencia con transforms 3D posteriores
+    }
+  );
+
+  /* ── 2. HOVER FLOTACIÓN (solo tarjetas cerradas) ─────────────────────── */
+  //   Usamos eventos mouseenter/mouseleave + GSAP para mayor control
+  let hoverTweens = new Map();
+
+  cardWrappers.forEach(wrapper => {
+    wrapper.addEventListener('mouseenter', () => {
+      if (wrapper.classList.contains('is-open')) return;
+      const tw = gsap.to(wrapper, {
+        y: -10,
+        boxShadow: '0 20px 48px rgba(0,0,0,0.7)',
+        duration: 0.45,
+        ease: 'power2.out',
+      });
+      hoverTweens.set(wrapper, tw);
+    });
+
+    wrapper.addEventListener('mouseleave', () => {
+      if (wrapper.classList.contains('is-open')) return;
+      const tw = hoverTweens.get(wrapper);
+      if (tw) tw.kill();
+      gsap.to(wrapper, { y: 0, boxShadow: 'none', duration: 0.45, ease: 'power2.inOut' });
+    });
+  });
+
+  /* =========================================================================
+     LÓGICA DE FLIP (ABRIR / CERRAR TARJETAS)
+  ========================================================================= */
+
+  /**
+   * Referencia a la tarjeta actualmente abierta (solo puede haber una).
+   * null cuando ninguna está abierta.
+   * @type {HTMLElement|null}
+   */
+  let openCardWrapper = null;
+
+  /**
+   * Detiene el audio de una tarjeta y limpia su estado visual.
+   * @param {HTMLElement} wrapper
+   */
+  function stopCardAudio(wrapper) {
+    const audioEl = wrapper.querySelector('audio');
+    const player  = wrapper.querySelector('.audio-player');
+    audioEl.pause();
+    audioEl.currentTime = 0;          // rebobinar al inicio
+    player.classList.remove('is-playing');
+  }
+
+  /**
+   * Cierra una tarjeta: la voltea de vuelta y detiene su audio.
+   * @param {HTMLElement} wrapper
+   */
+  function closeCard(wrapper) {
+    stopCardAudio(wrapper);
+    wrapper.classList.remove('is-open');
+    gsap.to(wrapper, { y: 0, duration: 0.2 });
+    if (openCardWrapper === wrapper) openCardWrapper = null;
+  }
+
+  /**
+   * Abre una tarjeta:
+   *  1. Cierra la tarjeta que estuviera abierta (si existe).
+   *  2. Voltea la nueva tarjeta.
+   *  3. Arranca el audio automáticamente una vez termina la animación de flip.
+   * @param {HTMLElement} wrapper
+   */
+  function openCard(wrapper) {
+    /* Cerrar la tarjeta previamente abierta */
+    if (openCardWrapper && openCardWrapper !== wrapper) {
+      closeCard(openCardWrapper);
+    }
+
+    openCardWrapper = wrapper;
+    wrapper.classList.add('is-open');
+    gsap.to(wrapper, { y: 0, duration: 0.2 });
+
+    // Pulso de entrada en la cara trasera
+    const back = wrapper.querySelector('.card-back');
+    gsap.fromTo(back, { opacity: 0.6 }, { opacity: 1, duration: 0.4, delay: 0.35 });
+
+    // Reproducir audio al terminar el flip (duración CSS: 0.75 s)
+    setTimeout(() => {
+      // Verificar que la tarjeta sigue abierta (el usuario no la cerró ya)
+      if (!wrapper.classList.contains('is-open')) return;
+      const audioEl = wrapper.querySelector('audio');
+      const player  = wrapper.querySelector('.audio-player');
+      audioEl.play().catch(err => console.warn('Autoplay bloqueado:', err));
+      player.classList.add('is-playing');
+    }, 780);
+  }
+
+  /* ── Delegar eventos en el grid ──────────────────────────────────────── */
+  grid.addEventListener('click', e => {
+    const wrapper = e.target.closest('.card-wrapper');
+    if (!wrapper) return;
+
+    /* Botón cerrar */
+    if (e.target.closest('.card-back__close')) {
+      closeCard(wrapper);
+      return;
+    }
+
+    /* Botón play / pause (toggle manual mientras la tarjeta está abierta) */
+    if (e.target.closest('.btn-play')) {
+      handlePlayPause(wrapper);
+      return;
+    }
+
+    /* Click on the bottom scrubber → seek */
+    if (e.target.closest('.card-scrubber')) {
+      handleSeek(e, wrapper);
+      return;
+    }
+
+    /* Click en la cara frontal → abrir */
+    if (!wrapper.classList.contains('is-open')) {
+      openCard(wrapper);
+      return;
+    }
+
+    /* Click en la imagen de la cara trasera → cerrar */
+    if (e.target.closest('.card-back__image-wrap')) {
+      closeCard(wrapper);
+    }
+  });
+
+  /* =========================================================================
+     LÓGICA DEL REPRODUCTOR DE AUDIO
+  ========================================================================= */
+
+  /**
+   * Toggle manual Play / Pause sobre la tarjeta ya abierta.
+   * (El autoplay lo gestiona openCard; este botón permite pausar/reanudar.)
+   * @param {HTMLElement} wrapper
+   */
+  function handlePlayPause(wrapper) {
+    const audioEl = wrapper.querySelector('audio');
+    const player  = wrapper.querySelector('.audio-player');
+
+    if (audioEl.paused) {
+      audioEl.play().catch(err => console.warn('Error al reproducir:', err));
+      player.classList.add('is-playing');
+    } else {
+      audioEl.pause();
+      player.classList.remove('is-playing');
+    }
+  }
+
+  /**
+   * Seeks the audio to the position clicked on the bottom scrubber.
+   * @param {MouseEvent} e
+   * @param {HTMLElement} wrapper
+   */
+  function handleSeek(e, wrapper) {
+    const audioEl  = wrapper.querySelector('audio');
+    const scrubber = wrapper.querySelector('.card-scrubber');
+    const rect     = scrubber.getBoundingClientRect();
+    const ratio    = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+
+    if (audioEl.duration) {
+      audioEl.currentTime = ratio * audioEl.duration;
+    }
+  }
+
+  /**
+   * Formatea segundos a "M:SS".
+   * @param {number} secs
+   * @returns {string}
+   */
+  function formatTime(secs) {
+    if (isNaN(secs) || !isFinite(secs)) return '0:00';
+    const m = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  /* ── Update scrubber UI on every audio tick ───────────────────────────── */
+  function updateAllPlayers() {
+    document.querySelectorAll('audio').forEach(audioEl => {
+      if (!audioEl.duration) return;
+
+      const wrapper   = audioEl.closest('.card-wrapper');
+      const scrubber  = wrapper.querySelector('.card-scrubber');
+      const fill      = wrapper.querySelector('.card-scrubber__fill');
+      const thumb     = wrapper.querySelector('.card-scrubber__thumb');
+      const timeLabel = wrapper.querySelector('.audio-player__time');
+
+      const progress = audioEl.currentTime / audioEl.duration;
+      const pct      = (progress * 100).toFixed(2);
+
+      fill.style.width   = `${pct}%`;
+      thumb.style.left   = `${pct}%`;
+
+      /* ARIA */
+      scrubber.setAttribute('aria-valuenow', Math.round(progress * 100));
+
+      timeLabel.textContent =
+        `${formatTime(audioEl.currentTime)} / ${formatTime(audioEl.duration)}`;
+    });
+
+    requestAnimationFrame(updateAllPlayers);
+  }
+  requestAnimationFrame(updateAllPlayers);
+
+  /* ── Drag-to-seek on the bottom scrubber ────────────────────────────── */
+  //   Handles both click and drag so the user can scrub smoothly
+  let scrubbing = null;   // { audioEl, scrubberEl } while dragging
+
+  grid.addEventListener('mousedown', e => {
+    const scrubberEl = e.target.closest('.card-scrubber');
+    if (!scrubberEl) return;
+    const wrapper = scrubberEl.closest('.card-wrapper');
+    scrubbing = { audioEl: wrapper.querySelector('audio'), scrubberEl };
+    seekFromEvent(e, scrubbing);
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!scrubbing) return;
+    seekFromEvent(e, scrubbing);
+  });
+
+  window.addEventListener('mouseup', () => { scrubbing = null; });
+
+  /* ── Al terminar la pista, resetear estado visual del player ─────────── */
+  document.querySelectorAll('audio').forEach(audioEl => {
+    audioEl.addEventListener('ended', () => {
+      const wrapper = audioEl.closest('.card-wrapper');
+      wrapper.querySelector('.audio-player').classList.remove('is-playing');
+    });
+  });
+
+  function seekFromEvent(e, { audioEl, scrubberEl }) {
+    const rect  = scrubberEl.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    if (audioEl.duration) audioEl.currentTime = ratio * audioEl.duration;
+  }
+  </script>
+</body>
+</html>
